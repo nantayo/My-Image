@@ -1,0 +1,20 @@
+# MihoyoBBSTools（python:3-alpine 基底 + 上游代码；docker.py 去掉启动即签到）
+# 构建：./build.sh [UPSTREAM_TAG]
+# 详见 总结.md §4.7
+
+ARG UPSTREAM_TAG=latest
+ARG UPSTREAM_VERSION=
+
+FROM docker.io/womsxd/mihoyo-bbs:${UPSTREAM_TAG} AS app
+RUN set -eu; sed -i '/^    sign()$/d' /var/app/docker.py; python3 -m py_compile /var/app/docker.py; ! grep -q '^    sign()$' /var/app/docker.py; grep -q '^        sign()$' /var/app/docker.py; rm -rf /var/app/.git /var/app/.github /var/app/.cnb /var/app/.cnb.yml /var/app/.gitignore /var/app/assets /var/app/kube /var/app/docker_full /var/app/README.md /var/app/docker-compose.yml /var/app/Dockerfile /var/app/Dockerfile.arm32v7 /var/app/Dockerfile.arm64v8 /var/app/start.bash /var/app/flake.nix /var/app/flake.lock /var/app/template.yml /var/app/server.py /var/app/index.py /var/app/ql_main.py /var/app/dacapo_main.py /var/app/qbot_get_openid.py; find /var/app -name '__pycache__' -prune -exec rm -rf {} +
+
+FROM docker.io/library/python:3-alpine
+ARG UPSTREAM_TAG
+ARG UPSTREAM_VERSION
+ENV TZ=Asia/Shanghai CRON_SIGNIN='30 6 * * *' MULTI=FALSE
+RUN --mount=from=app,source=/var/app,target=/src set -eu; apk add --no-cache tzdata; pip install --no-cache-dir -r /src/requirements.txt; pip uninstall -y pip setuptools wheel; find /usr/local -name '__pycache__' -prune -exec rm -rf {} + 2>/dev/null || true; python3 -c 'import httpx, crontab, yaml, pytz'; test -x /usr/local/bin/python3
+COPY --from=app /var/app /var/app
+LABEL org.opencontainers.image.title="mihoyobbs" org.opencontainers.image.version="${UPSTREAM_VERSION}" org.opencontainers.image.source="https://github.com/Womsxd/MihoyoBBSTools"
+RUN set -eu; ! grep -q '^    sign()$' /var/app/docker.py; grep -q '^        sign()$' /var/app/docker.py; test -f /var/app/config/config.yaml.example; test -f /var/app/main.py; cd /var/app; python3 -c 'import docker, main, main_multi'
+WORKDIR /var/app
+CMD ["python3", "./docker.py"]
